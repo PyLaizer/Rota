@@ -50,15 +50,29 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers,
+    signal: options.signal ?? AbortSignal.timeout(10000),
   });
 
-  const data = await res.json().catch(() => ({}));
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    if (res.ok) {
+      throw new ApiError(res.status, 'INVALID_JSON', 'Server returned an unexpected non-JSON response');
+    }
+    data = {};
+  }
 
   if (!res.ok) {
+    const errObj = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
     throw new ApiError(
       res.status,
-      typeof data.code === 'string' ? data.code : 'API_ERROR',
-      typeof data.error === 'string' ? data.error : `Request failed (${res.status})`
+      typeof errObj.code === 'string' ? errObj.code : 'API_ERROR',
+      typeof errObj.error === 'string' ? errObj.error : `Request failed (${res.status})`
     );
   }
 

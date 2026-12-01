@@ -1,5 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { exchangePiToken, fetchCurrentUser, type UserProfile } from '../lib/api';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { ApiError, exchangePiToken, fetchCurrentUser, type UserProfile } from '../lib/api';
 import { authenticateWithPi } from '../lib/piSdk';
 
 const TOKEN_STORAGE_KEY = 'rota_session_token';
@@ -26,8 +35,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(token));
   const [error, setError] = useState<string | null>(null);
+  const hasHydratedRef = useRef(false);
 
   useEffect(() => {
+    if (hasHydratedRef.current) return;
+    hasHydratedRef.current = true;
+
     if (!token) {
       setLoading(false);
       return;
@@ -43,8 +56,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setError(null);
         }
       })
-      .catch(() => {
-        if (!cancelled) {
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
           setToken(null);
           setUser(null);
           try {
@@ -52,6 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           } catch {
             // ignore storage errors
           }
+        } else {
+          setError(err instanceof Error ? err.message : 'Unable to verify session');
         }
       })
       .finally(() => {
@@ -94,11 +110,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  return (
-    <AuthContext.Provider value={{ user, token, loading, error, signInWithPi, signOut }}>
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({ user, token, loading, error, signInWithPi, signOut }),
+    [user, token, loading, error, signInWithPi, signOut]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {
