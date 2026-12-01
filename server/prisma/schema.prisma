@@ -1,0 +1,11 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Domain models (User, Circle, Membership, CharterSignature, Round, Contribution, Vouch)
+// will be designed, reviewed, and added in Stage 1.
