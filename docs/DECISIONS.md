@@ -75,3 +75,26 @@ All product, compliance, and technical decisions agreed upon during development 
   - Single shared Git repository with `/server`, `/client`, and `/docs`.
   - Long-lived branches: `main` (stable/deployable), `server` (backend integration), and `client` (frontend integration), with scoped feature sub-branches (`feat/server-<feature>`, `feat/client-<feature>` — using a `feat/` prefix because Git disallows refs named both `server` and `server/*`).
   - `server` and `client` merge into `main` at the end of each stage and sync back from `main` before starting the next stage to prevent drift.
+
+### ADR-009: Managed PostgreSQL via Neon
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Decision:** Use **Neon** (serverless PostgreSQL) for development and production databases.
+- **Rationale:** Zero local Postgres/Docker overhead, fast solo iteration, database branching for dev/prod parity, and simple `DATABASE_URL` deployment.
+
+### ADR-010: Domain Schema & Backend Session JWTs
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Decision:**
+  - 8-table Prisma/PostgreSQL schema: `User`, `Circle`, `SetupFeePayment`, `CircleMembership`, `Vouch`, `Round`, `Contribution`, `Notification`.
+  - Monetary Pi amounts stored as `Decimal(18, 7)` (Stellar stroop precision).
+  - Global unique constraint on `Contribution.txHash` to prevent blockchain transaction replay across rounds.
+  - `User.trustTier` (`NEW` | `BUILDING` | `TRUSTED` | `FLAGGED`) paired with `reliabilityScore` (0–100) so newcomers are distinguished from proven members.
+  - Backend verifies Pi `accessToken` via `GET https://api.minepi.com/v2/me` and issues a signed app JWT for subsequent API calls.
+
+### ADR-011: Desktop-First Responsive UI & Brand Palette
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Decision:**
+  - Design **desktop screens first**, then adapt responsively to mobile (Pi Browser). Generate structured UI design prompts before Stage 4 UI implementation.
+  - Brand palette (distinct from Pi's purple/gold): Deep Teal (`#0F766E`), Pine Teal (`#115E59`), Signal Emerald (`#10B981`), Midnight Slate desktop sidebar (`#0F172A`), Cool Alabaster canvas (`#F8FAFC`), Pure White cards (`#FFFFFF`), Mist Slate borders (`#E2E8F0`), and semantic ledger status colors (Emerald `#059669`, Sky Blue `#0284C7`, Amber `#D97706`, Crimson `#DC2626`).

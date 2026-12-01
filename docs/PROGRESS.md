@@ -15,10 +15,11 @@
 - [x] Run live Pi Horizon Testnet API verification (`https://api.testnet.minepi.com/payments` → `HTTP 200 OK`, ~101 req/s rate limit, `transaction_successful` + `transaction_hash` verified)
 - [x] Merge Stage 0 into `main` and sync `server` and `client` branches
 
-## Stage 1 — Core Domain & Database *(Pending Scope Review)*
-- [ ] Finalize `docs/ARCHITECTURE.md` (DB schema, state machines, API contracts)
-- [ ] Prisma schema & PostgreSQL migrations
-- [ ] Pi Authentication flow (`Pi.authenticate` → backend `/v2/me` verification → session/JWT)
+## Stage 1 — Core Domain & Database *(In Progress)*
+- [x] Finalize `docs/ARCHITECTURE.md` (8-table DB schema, Neon PostgreSQL, Stage 1 API contracts, desktop-first palette)
+- [ ] Prisma schema & PostgreSQL migration readiness
+- [ ] Pi Authentication flow (`Pi.authenticate` → backend `/v2/me` verification → signed JWT)
+- [ ] Subagent code review (`SKILL.md` checklist) & merge to `main`
 
 ## Stage 2 — Circle Lifecycle & Charter *(Pending Scope Review)*
 - [ ] Create circle + setup fee via Pi Payments (U2A `/approve` & `/complete`)
