@@ -5,15 +5,15 @@
 
 ---
 
-## Stage 0 — Foundation & Architecture *(In Progress)*
+## Stage 0 — Foundation & Architecture *(Completed — 2026-12-01)*
 - [x] Confirm app name (**Rota**), tech stack, repo layout, PiOS License, and branching strategy
 - [x] Initialize local Git repo on `main` with `.gitignore`, `LICENSE`, `README.md`
 - [x] Create `/docs` tracking files (`DECISIONS.md`, `PROGRESS.md`, `ARCHITECTURE.md`)
-- [ ] Create `server` and `client` integration branches
-- [ ] Scaffold `/server` (Express + TypeScript + Prisma + `GET /health` + `.env.example`) on `server` branch
-- [ ] Scaffold `/client` (React + Vite + TypeScript + Tailwind CSS + Pi SDK placeholder + `.env.example`) on `client` branch
-- [ ] Run live Pi Horizon Testnet API verification script (`https://api.testnet.minepi.com`)
-- [ ] Code review & merge Stage 0 into `main`
+- [x] Create `server` and `client` integration branches
+- [x] Scaffold `/server` (Express + TypeScript + Prisma + `GET /health` + `.env.example`) on `server` branch
+- [x] Scaffold `/client` (React + Vite + TypeScript + Tailwind CSS + Pi SDK placeholder + `.env.example`) on `client` branch
+- [x] Run live Pi Horizon Testnet API verification (`https://api.testnet.minepi.com/payments` → `HTTP 200 OK`, ~101 req/s rate limit, `transaction_successful` + `transaction_hash` verified)
+- [x] Merge Stage 0 into `main` and sync `server` and `client` branches
 
 ## Stage 1 — Core Domain & Database *(Pending Scope Review)*
 - [ ] Finalize `docs/ARCHITECTURE.md` (DB schema, state machines, API contracts)

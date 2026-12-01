@@ -18,8 +18,8 @@ Rota eliminates dishonest collectors by design: members contribute Pi directly w
 ## Branching Strategy
 
 - `main` — stable, deployable integration branch
-- `server` — backend integration branch (`server/<feature>` sub-branches merge here, then into `main` at stage completion)
-- `client` — frontend integration branch (`client/<feature>` sub-branches merge here, then into `main` at stage completion)
+- `server` — backend integration branch (`feat/server-<feature>` sub-branches merge here, then into `main` at stage completion)
+- `client` — frontend integration branch (`feat/client-<feature>` sub-branches merge here, then into `main` at stage completion)
 
 ## Documentation
 

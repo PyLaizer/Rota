@@ -73,5 +73,5 @@ All product, compliance, and technical decisions agreed upon during development 
 - **Status:** Accepted
 - **Decision:**
   - Single shared Git repository with `/server`, `/client`, and `/docs`.
-  - Long-lived branches: `main` (stable/deployable), `server` (backend integration), and `client` (frontend integration), with scoped feature sub-branches (`server/<feature>`, `client/<feature>`).
+  - Long-lived branches: `main` (stable/deployable), `server` (backend integration), and `client` (frontend integration), with scoped feature sub-branches (`feat/server-<feature>`, `feat/client-<feature>` — using a `feat/` prefix because Git disallows refs named both `server` and `server/*`).
   - `server` and `client` merge into `main` at the end of each stage and sync back from `main` before starting the next stage to prevent drift.
