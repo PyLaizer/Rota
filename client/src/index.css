@@ -1,1 +1,18 @@
 @import "tailwindcss";
+
+:root {
+  --rota-primary: #0f766e;
+  --rota-primary-hover: #115e59;
+  --rota-primary-tint: #f0fdfa;
+  --rota-accent: #10b981;
+  --rota-sidebar: #0f172a;
+  --rota-canvas: #f8fafc;
+  --rota-card: #ffffff;
+  --rota-border: #e2e8f0;
+  --rota-ink: #0f172a;
+  --rota-ink-muted: #475569;
+  --rota-status-verified: #059669;
+  --rota-status-pending: #0284c7;
+  --rota-status-late: #d97706;
+  --rota-status-defaulted: #dc2626;
+}
