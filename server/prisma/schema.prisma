@@ -7,5 +7,261 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Domain models (User, Circle, Membership, CharterSignature, Round, Contribution, Vouch)
-// will be designed, reviewed, and added in Stage 1.
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum TrustTier {
+  NEW
+  BUILDING
+  TRUSTED
+  FLAGGED
+}
+
+enum CircleFrequency {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
+enum CircleStatus {
+  PENDING_FEE
+  RECRUITING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum SetupFeeStatus {
+  CREATED
+  APPROVED
+  COMPLETED
+  CANCELLED
+  FAILED
+}
+
+enum MembershipRole {
+  ORGANIZER
+  MEMBER
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  DEFAULTED_PRE_PAYOUT
+  DEFAULTED_POST_PAYOUT
+  REMOVED
+}
+
+enum VouchStatus {
+  ACTIVE
+  FULFILLED
+  PENALIZED
+}
+
+enum RoundStatus {
+  UPCOMING
+  OPEN
+  GRACE_PERIOD
+  COMPLETED
+  SKIPPED_DEFAULT
+}
+
+enum ContributionStatus {
+  PENDING
+  PAID_ON_TIME
+  PAID_LATE
+  DEFAULTED
+  SETTLED_AFTER_DEFAULT
+}
+
+enum NotificationType {
+  ROUND_OPENED
+  PAYMENT_REMINDER
+  PAYMENT_VERIFIED
+  LATE_WARNING
+  DEFAULT_RECORDED
+  VOUCH_REQUEST
+  CIRCLE_STARTED
+}
+
+// ============================================================================
+// Models
+// ============================================================================
+
+model User {
+  id               String    @id @default(uuid()) @db.Uuid
+  piUid            String    @unique @map("pi_uid")
+  username         String    @unique
+  walletAddress    String?   @unique @map("wallet_address")
+  roundsPaidOnTime Int       @default(0) @map("rounds_paid_on_time")
+  roundsPaidLate   Int       @default(0) @map("rounds_paid_late")
+  roundsDefaulted  Int       @default(0) @map("rounds_defaulted")
+  defaultsSettled  Int       @default(0) @map("defaults_settled")
+  circlesCompleted Int       @default(0) @map("circles_completed")
+  reliabilityScore Int       @default(100) @map("reliability_score")
+  trustTier        TrustTier @default(NEW) @map("trust_tier")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  createdCircles   Circle[]           @relation("CircleCreator")
+  setupFeePayments SetupFeePayment[]
+  memberships      CircleMembership[]
+  vouchesGiven     Vouch[]            @relation("Voucher")
+  vouchesReceived  Vouch[]            @relation("Vouchee")
+  recipientRounds  Round[]            @relation("RoundRecipient")
+  contributions    Contribution[]     @relation("ContributionPayer")
+  notifications    Notification[]
+
+  @@map("users")
+}
+
+model Circle {
+  id                  String          @id @default(uuid()) @db.Uuid
+  name                String
+  description         String?
+  inviteCode          String          @unique @map("invite_code")
+  creatorId           String          @map("creator_id") @db.Uuid
+  contributionAmount  Decimal         @map("contribution_amount") @db.Decimal(18, 7)
+  frequency           CircleFrequency
+  maxMembers          Int             @map("max_members")
+  gracePeriodHours    Int             @default(48) @map("grace_period_hours")
+  minReliabilityScore Int             @default(0) @map("min_reliability_score")
+  startDate           DateTime?       @map("start_date")
+  charterVersion      Int             @default(1) @map("charter_version")
+  charterHash         String?         @map("charter_hash")
+  status              CircleStatus    @default(PENDING_FEE)
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+
+  creator         User               @relation("CircleCreator", fields: [creatorId], references: [id])
+  setupFeePayment SetupFeePayment?
+  memberships     CircleMembership[]
+  vouches         Vouch[]
+  rounds          Round[]
+  notifications   Notification[]
+
+  @@index([creatorId])
+  @@index([status])
+  @@map("circles")
+}
+
+model SetupFeePayment {
+  id          String         @id @default(uuid()) @db.Uuid
+  circleId    String         @unique @map("circle_id") @db.Uuid
+  payerId     String         @map("payer_id") @db.Uuid
+  piPaymentId String         @unique @map("pi_payment_id")
+  txHash      String?        @unique @map("tx_hash")
+  amount      Decimal        @db.Decimal(18, 7)
+  status      SetupFeeStatus @default(CREATED)
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  circle Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  payer  User   @relation(fields: [payerId], references: [id])
+
+  @@index([payerId])
+  @@map("setup_fee_payments")
+}
+
+model CircleMembership {
+  id                  String           @id @default(uuid()) @db.Uuid
+  circleId            String           @map("circle_id") @db.Uuid
+  userId              String           @map("user_id") @db.Uuid
+  role                MembershipRole   @default(MEMBER)
+  payoutPosition      Int              @map("payout_position")
+  charterAcceptedAt   DateTime?        @map("charter_accepted_at")
+  charterHashAccepted String?          @map("charter_hash_accepted")
+  status              MembershipStatus @default(INVITED)
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+
+  circle Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([circleId, userId])
+  @@unique([circleId, payoutPosition])
+  @@index([userId])
+  @@map("circle_memberships")
+}
+
+model Vouch {
+  id        String      @id @default(uuid()) @db.Uuid
+  circleId  String      @map("circle_id") @db.Uuid
+  voucherId String      @map("voucher_id") @db.Uuid
+  voucheeId String      @map("vouchee_id") @db.Uuid
+  status    VouchStatus @default(ACTIVE)
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  circle  Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  voucher User   @relation("Voucher", fields: [voucherId], references: [id])
+  vouchee User   @relation("Vouchee", fields: [voucheeId], references: [id])
+
+  @@unique([circleId, voucheeId])
+  @@index([voucherId])
+  @@map("vouches")
+}
+
+model Round {
+  id              String      @id @default(uuid()) @db.Uuid
+  circleId        String      @map("circle_id") @db.Uuid
+  roundNumber     Int         @map("round_number")
+  recipientId     String      @map("recipient_id") @db.Uuid
+  recipientWallet String      @map("recipient_wallet")
+  expectedAmount  Decimal     @map("expected_amount") @db.Decimal(18, 7)
+  opensAt         DateTime    @map("opens_at")
+  dueAt           DateTime    @map("due_at")
+  graceEndsAt     DateTime    @map("grace_ends_at")
+  status          RoundStatus @default(UPCOMING)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  circle        Circle         @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  recipient     User           @relation("RoundRecipient", fields: [recipientId], references: [id])
+  contributions Contribution[]
+
+  @@unique([circleId, roundNumber])
+  @@index([status, dueAt])
+  @@index([recipientId])
+  @@map("rounds")
+}
+
+model Contribution {
+  id             String             @id @default(uuid()) @db.Uuid
+  roundId        String             @map("round_id") @db.Uuid
+  payerId        String             @map("payer_id") @db.Uuid
+  payerWallet    String             @map("payer_wallet")
+  expectedAmount Decimal            @map("expected_amount") @db.Decimal(18, 7)
+  paidAmount     Decimal?           @map("paid_amount") @db.Decimal(18, 7)
+  memoCode       String             @map("memo_code")
+  txHash         String?            @unique @map("tx_hash")
+  verifiedAt     DateTime?          @map("verified_at")
+  status         ContributionStatus @default(PENDING)
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  round Round @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  payer User  @relation("ContributionPayer", fields: [payerId], references: [id])
+
+  @@unique([roundId, payerId])
+  @@index([payerId, status])
+  @@map("contributions")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  circleId  String?          @map("circle_id") @db.Uuid
+  type      NotificationType
+  title     String
+  body      String
+  readAt    DateTime?        @map("read_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  circle Circle? @relation(fields: [circleId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
