@@ -7,11 +7,14 @@ const STELLAR_PUBKEY_REGEX = /^G[A-Z2-7]{55}$/;
 const piMeResponseSchema = z.object({
   uid: z.string().min(1),
   username: z.string().min(1),
-  wallet_address: z
-    .string()
-    .regex(STELLAR_PUBKEY_REGEX, 'Invalid Pi wallet address format')
-    .optional()
-    .nullable(),
+  wallet_address: z.preprocess(
+    (v) => (v === '' ? null : v),
+    z
+      .string()
+      .regex(STELLAR_PUBKEY_REGEX, 'Invalid Pi wallet address format')
+      .nullable()
+      .optional()
+  ),
 });
 
 export interface VerifiedPiUser {
@@ -37,7 +40,8 @@ export async function verifyPiAccessToken(accessToken: string): Promise<Verified
       },
       signal: AbortSignal.timeout(8000),
     });
-  } catch {
+  } catch (err) {
+    console.error('[piPlatform] Failed to reach Pi Platform API:', err);
     throw new AppError(502, 'PI_API_UNREACHABLE', 'Unable to reach Pi Platform API');
   }
 

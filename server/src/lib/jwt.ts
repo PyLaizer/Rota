@@ -10,6 +10,7 @@ export interface SessionPayload {
 
 export function signSessionToken(payload: SessionPayload): string {
   const options: SignOptions = {
+    algorithm: 'HS256',
     expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'],
     issuer: 'rota-server',
   };
@@ -19,6 +20,7 @@ export function signSessionToken(payload: SessionPayload): string {
 export function verifySessionToken(token: string): SessionPayload {
   try {
     const decoded = jwt.verify(token, env.JWT_SECRET, {
+      algorithms: ['HS256'],
       issuer: 'rota-server',
     });
 

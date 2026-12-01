@@ -16,7 +16,7 @@ const envSchema = z
     PI_API_KEY: z.string().min(1).optional(),
     PI_NETWORK: z.enum(['testnet', 'mainnet']).default('testnet'),
     PI_PLATFORM_API_URL: z.string().url().default('https://api.minepi.com/v2'),
-    PI_HORIZON_URL: z.string().url().default('https://api.testnet.minepi.com'),
+    PI_HORIZON_URL: z.string().url().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {
@@ -53,7 +53,13 @@ if (!parsed.success) {
 
 const DEV_FALLBACK_JWT_SECRET = 'rota-dev-only-jwt-secret-do-not-use-in-production-32ch';
 
+const defaultHorizonUrl =
+  parsed.data.PI_NETWORK === 'mainnet'
+    ? 'https://api.mainnet.minepi.com'
+    : 'https://api.testnet.minepi.com';
+
 export const env = {
   ...parsed.data,
   JWT_SECRET: parsed.data.JWT_SECRET ?? DEV_FALLBACK_JWT_SECRET,
+  PI_HORIZON_URL: parsed.data.PI_HORIZON_URL ?? defaultHorizonUrl,
 };
