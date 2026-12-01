@@ -134,9 +134,9 @@ model Circle {
   createdAt           DateTime        @default(now()) @map("created_at")
   updatedAt           DateTime        @updatedAt @map("updated_at")
 
-  creator         User               @relation("CircleCreator", fields: [creatorId], references: [id])
-  setupFeePayment SetupFeePayment?
-  memberships     CircleMembership[]
+  creator          User               @relation("CircleCreator", fields: [creatorId], references: [id])
+  setupFeePayments SetupFeePayment[]
+  memberships      CircleMembership[]
   vouches         Vouch[]
   rounds          Round[]
   notifications   Notification[]
@@ -148,7 +148,7 @@ model Circle {
 
 model SetupFeePayment {
   id          String         @id @default(uuid()) @db.Uuid
-  circleId    String         @unique @map("circle_id") @db.Uuid
+  circleId    String         @map("circle_id") @db.Uuid
   payerId     String         @map("payer_id") @db.Uuid
   piPaymentId String         @unique @map("pi_payment_id")
   txHash      String?        @unique @map("tx_hash")
@@ -160,6 +160,7 @@ model SetupFeePayment {
   circle Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
   payer  User   @relation(fields: [payerId], references: [id])
 
+  @@index([circleId])
   @@index([payerId])
   @@map("setup_fee_payments")
 }
@@ -169,7 +170,7 @@ model CircleMembership {
   circleId            String           @map("circle_id") @db.Uuid
   userId              String           @map("user_id") @db.Uuid
   role                MembershipRole   @default(MEMBER)
-  payoutPosition      Int              @map("payout_position")
+  payoutPosition      Int?             @map("payout_position")
   charterAcceptedAt   DateTime?        @map("charter_accepted_at")
   charterHashAccepted String?          @map("charter_hash_accepted")
   status              MembershipStatus @default(INVITED)
@@ -234,7 +235,7 @@ model Contribution {
   payerWallet    String             @map("payer_wallet")
   expectedAmount Decimal            @map("expected_amount") @db.Decimal(18, 7)
   paidAmount     Decimal?           @map("paid_amount") @db.Decimal(18, 7)
-  memoCode       String             @map("memo_code")
+  memoCode       String             @unique @map("memo_code")
   txHash         String?            @unique @map("tx_hash")
   verifiedAt     DateTime?          @map("verified_at")
   status         ContributionStatus @default(PENDING)

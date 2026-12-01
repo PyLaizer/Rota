@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
@@ -38,6 +39,22 @@ export function createApp() {
       res.status(err.statusCode).json({
         error: err.message,
         code: err.code,
+      });
+      return;
+    }
+
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({
+        error: 'Malformed JSON request body',
+        code: 'INVALID_JSON',
+      });
+      return;
+    }
+
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      res.status(409).json({
+        error: 'A record with the provided unique value already exists',
+        code: 'CONFLICT',
       });
       return;
     }

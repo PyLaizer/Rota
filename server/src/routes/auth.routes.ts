@@ -37,18 +37,17 @@ authRouter.post('/auth/pi', async (req: Request, res: Response, next: NextFuncti
   }
 });
 
-authRouter.post('/auth/dev', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    if (env.NODE_ENV === 'production' || !env.ALLOW_DEV_AUTH) {
-      throw new AppError(403, 'DEV_AUTH_DISABLED', 'Development auth is disabled');
+if (env.NODE_ENV !== 'production' && env.ALLOW_DEV_AUTH) {
+  authRouter.post('/auth/dev', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = devAuthBodySchema.parse(req.body);
+      const result = await authenticateDevUser(body.username, body.walletAddress);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
     }
-    const body = devAuthBodySchema.parse(req.body);
-    const result = await authenticateDevUser(body.username, body.walletAddress);
-    res.status(200).json(result);
-  } catch (err) {
-    next(err);
-  }
-});
+  });
+}
 
 authRouter.get(
   '/me',
