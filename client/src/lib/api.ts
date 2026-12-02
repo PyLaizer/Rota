@@ -55,6 +55,18 @@ export interface CircleSummary {
   createdAt: string;
 }
 
+export interface InvitePreviewUser {
+  id: string;
+  username: string;
+  roundsPaidOnTime: number;
+  roundsPaidLate: number;
+  roundsDefaulted: number;
+  defaultsSettled: number;
+  circlesCompleted: number;
+  reliabilityScore: number;
+  trustTier: TrustTier;
+}
+
 export interface InvitePreview {
   id: string;
   name: string;
@@ -68,12 +80,12 @@ export interface InvitePreview {
   minReliabilityScore: number;
   charterVersion: number;
   charterHash: string | null;
-  creator: Omit<UserProfile, 'piUid' | 'createdAt'>;
+  creator: InvitePreviewUser;
   members: Array<{
     role: 'ORGANIZER' | 'MEMBER';
     payoutPosition: number | null;
     charterAcceptedAt: string | null;
-    user: Omit<UserProfile, 'piUid' | 'createdAt'>;
+    user: InvitePreviewUser;
   }>;
   openPositions: number[];
 }
@@ -98,7 +110,8 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:400
 async function request<T>(
   path: string,
   options: RequestInit = {},
-  token?: string | null
+  token?: string | null,
+  timeoutMs = 12000
 ): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set('Accept', 'application/json');
@@ -109,11 +122,20 @@ async function request<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-    signal: options.signal ?? AbortSignal.timeout(10000),
-  });
+  // AbortController + setTimeout for full compatibility with older Pi Browser Android WebViews
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+      signal: options.signal ?? controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (res.status === 204) {
     return undefined as T;
@@ -168,7 +190,8 @@ export function approveSetupFee(
   return request(
     '/api/payments/setup-fee/approve',
     { method: 'POST', body: JSON.stringify({ paymentId }) },
-    token
+    token,
+    30000
   );
 }
 
@@ -180,7 +203,8 @@ export function completeSetupFee(
   return request(
     '/api/payments/setup-fee/complete',
     { method: 'POST', body: JSON.stringify({ paymentId, txid }) },
-    token
+    token,
+    30000
   );
 }
 
@@ -191,7 +215,8 @@ export function reportIncompletePayment(
   return request(
     '/api/payments/incomplete',
     { method: 'POST', body: JSON.stringify({ paymentId }) },
-    token
+    token,
+    30000
   );
 }
 

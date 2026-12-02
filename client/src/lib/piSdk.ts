@@ -67,10 +67,13 @@ export function payCircleSetupFee(params: {
       }
     };
 
+    const safeName =
+      params.circleName.length > 40 ? `${params.circleName.slice(0, 37)}...` : params.circleName;
+
     window.Pi.createPayment(
       {
         amount: params.amountPi,
-        memo: `Rota setup fee: ${params.circleName}`,
+        memo: `Rota setup fee: ${safeName}`,
         metadata: {
           type: 'CIRCLE_SETUP_FEE',
           circleId: params.circleId,
