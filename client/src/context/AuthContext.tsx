@@ -4,11 +4,16 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { ApiError, exchangePiToken, fetchCurrentUser, type UserProfile } from '../lib/api';
+import {
+  ApiError,
+  exchangePiToken,
+  fetchCurrentUser,
+  reportIncompletePayment,
+  type UserProfile,
+} from '../lib/api';
 import { authenticateWithPi } from '../lib/piSdk';
 
 const TOKEN_STORAGE_KEY = 'rota_session_token';
@@ -35,13 +40,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(token));
   const [error, setError] = useState<string | null>(null);
-  const hasHydratedRef = useRef(false);
 
   useEffect(() => {
-    if (hasHydratedRef.current) return;
-    hasHydratedRef.current = true;
-
     if (!token) {
+      setLoading(false);
+      return;
+    }
+    // Skip redundant /api/me call when user is already hydrated (e.g. right after signInWithPi)
+    if (user) {
       setLoading(false);
       return;
     }
@@ -77,20 +83,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, user]);
 
   const signInWithPi = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const queuedPaymentIds: string[] = [];
+    let sessionToken: string | null = null;
+
     try {
-      const piAuth = await authenticateWithPi();
+      const piAuth = await authenticateWithPi((payment) => {
+        if (
+          typeof payment === 'object' &&
+          payment !== null &&
+          typeof (payment as Record<string, unknown>).identifier === 'string'
+        ) {
+          const paymentId = (payment as Record<string, unknown>).identifier as string;
+          if (sessionToken) {
+            reportIncompletePayment(sessionToken, paymentId).catch(() => {});
+          } else {
+            queuedPaymentIds.push(paymentId);
+          }
+        }
+      });
+
       const result = await exchangePiToken(piAuth.accessToken);
+      sessionToken = result.token;
       setToken(result.token);
       setUser(result.user);
       try {
         sessionStorage.setItem(TOKEN_STORAGE_KEY, result.token);
       } catch {
         // ignore storage errors
+      }
+
+      if (queuedPaymentIds.length > 0) {
+        await Promise.allSettled(
+          queuedPaymentIds.map((paymentId) => reportIncompletePayment(result.token, paymentId))
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Pi sign-in failed');
