@@ -17,6 +17,11 @@ const envSchema = z
     PI_NETWORK: z.enum(['testnet', 'mainnet']).default('testnet'),
     PI_PLATFORM_API_URL: z.string().url().default('https://api.minepi.com/v2'),
     PI_HORIZON_URL: z.string().url().optional(),
+    CIRCLE_SETUP_FEE_PI: z
+      .string()
+      .regex(/^\d+(\.\d{1,7})?$/, 'CIRCLE_SETUP_FEE_PI must be a valid Pi decimal')
+      .refine((v) => Number(v) > 0, 'CIRCLE_SETUP_FEE_PI must be greater than 0')
+      .default('1'),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {
@@ -32,6 +37,13 @@ const envSchema = z
           code: z.ZodIssueCode.custom,
           path: ['DATABASE_URL'],
           message: 'DATABASE_URL is required in production',
+        });
+      }
+      if (!data.PI_API_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['PI_API_KEY'],
+          message: 'PI_API_KEY is required in production',
         });
       }
       if (data.ALLOW_DEV_AUTH) {
