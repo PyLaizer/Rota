@@ -8,7 +8,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ApiError, exchangePiToken, fetchCurrentUser, type UserProfile } from '../lib/api';
+import {
+  ApiError,
+  exchangePiToken,
+  fetchCurrentUser,
+  reportIncompletePayment,
+  type UserProfile,
+} from '../lib/api';
 import { authenticateWithPi } from '../lib/piSdk';
 
 const TOKEN_STORAGE_KEY = 'rota_session_token';
@@ -82,8 +88,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithPi = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const incompletePaymentIds: string[] = [];
+
     try {
-      const piAuth = await authenticateWithPi();
+      const piAuth = await authenticateWithPi((payment) => {
+        if (
+          typeof payment === 'object' &&
+          payment !== null &&
+          typeof (payment as Record<string, unknown>).identifier === 'string'
+        ) {
+          incompletePaymentIds.push((payment as Record<string, unknown>).identifier as string);
+        }
+      });
+
       const result = await exchangePiToken(piAuth.accessToken);
       setToken(result.token);
       setUser(result.user);
@@ -91,6 +108,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         sessionStorage.setItem(TOKEN_STORAGE_KEY, result.token);
       } catch {
         // ignore storage errors
+      }
+
+      // Resolve any incomplete Pi payments reported during authentication
+      for (const paymentId of incompletePaymentIds) {
+        reportIncompletePayment(result.token, paymentId).catch(() => {
+          // Non-fatal on login; user can retry if needed
+        });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Pi sign-in failed');
