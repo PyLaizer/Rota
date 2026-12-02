@@ -19,8 +19,11 @@ const createCircleSchema = z.object({
   description: z.string().trim().max(300).optional(),
   contributionAmount: z
     .string()
-    .regex(/^\d+(\.\d{1,7})?$/, 'Contribution amount must be a valid Pi decimal')
-    .refine((v) => Number(v) > 0, 'Contribution amount must be greater than 0'),
+    .regex(/^\d{1,9}(\.\d{1,7})?$/, 'Contribution amount must be a valid Pi decimal (max 1,000,000,000)')
+    .refine(
+      (v) => Number(v) > 0 && Number(v) <= 1_000_000_000,
+      'Contribution amount must be between 0 and 1,000,000,000 Pi'
+    ),
   frequency: z.enum(['WEEKLY', 'BIWEEKLY', 'MONTHLY']),
   maxMembers: z.number().int().min(3).max(20),
   gracePeriodHours: z.number().int().min(6).max(168).default(48),
@@ -30,7 +33,7 @@ const createCircleSchema = z.object({
 
 const joinCircleSchema = z.object({
   payoutPosition: z.number().int().min(1).max(20),
-  charterHash: z.string().length(64, 'Valid SHA-256 charterHash is required'),
+  charterHash: z.string().regex(/^[0-9a-f]{64}$/i, 'Valid SHA-256 charterHash is required'),
 });
 
 const vouchSchema = z.object({
