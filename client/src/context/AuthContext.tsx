@@ -4,7 +4,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -41,13 +40,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(token));
   const [error, setError] = useState<string | null>(null);
-  const hasHydratedRef = useRef(false);
 
   useEffect(() => {
-    if (hasHydratedRef.current) return;
-    hasHydratedRef.current = true;
-
     if (!token) {
+      setLoading(false);
+      return;
+    }
+    // Skip redundant /api/me call when user is already hydrated (e.g. right after signInWithPi)
+    if (user) {
       setLoading(false);
       return;
     }
@@ -83,12 +83,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, user]);
 
   const signInWithPi = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const incompletePaymentIds: string[] = [];
+    const queuedPaymentIds: string[] = [];
+    let sessionToken: string | null = null;
 
     try {
       const piAuth = await authenticateWithPi((payment) => {
@@ -97,11 +98,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           payment !== null &&
           typeof (payment as Record<string, unknown>).identifier === 'string'
         ) {
-          incompletePaymentIds.push((payment as Record<string, unknown>).identifier as string);
+          const paymentId = (payment as Record<string, unknown>).identifier as string;
+          if (sessionToken) {
+            reportIncompletePayment(sessionToken, paymentId).catch(() => {});
+          } else {
+            queuedPaymentIds.push(paymentId);
+          }
         }
       });
 
       const result = await exchangePiToken(piAuth.accessToken);
+      sessionToken = result.token;
       setToken(result.token);
       setUser(result.user);
       try {
@@ -110,11 +117,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // ignore storage errors
       }
 
-      // Resolve any incomplete Pi payments reported during authentication
-      for (const paymentId of incompletePaymentIds) {
-        reportIncompletePayment(result.token, paymentId).catch(() => {
-          // Non-fatal on login; user can retry if needed
-        });
+      if (queuedPaymentIds.length > 0) {
+        await Promise.allSettled(
+          queuedPaymentIds.map((paymentId) => reportIncompletePayment(result.token, paymentId))
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Pi sign-in failed');
