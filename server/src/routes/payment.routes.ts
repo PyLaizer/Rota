@@ -14,7 +14,7 @@ const approveBodySchema = z.object({
 
 const completeBodySchema = z.object({
   paymentId: z.string().min(1, 'paymentId is required'),
-  txid: z.string().min(10, 'Valid blockchain txid is required'),
+  txid: z.string().regex(/^[0-9a-f]{64}$/i, 'Valid 64-character hex blockchain txid is required'),
 });
 
 const incompleteBodySchema = z.object({

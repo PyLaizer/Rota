@@ -2,11 +2,23 @@ import { Prisma } from '@prisma/client';
 import { env } from '../config/env';
 import { AppError } from '../lib/errors';
 import { prisma } from '../lib/prisma';
-import { approvePiPayment, completePiPayment, getPiPayment } from './piPlatform.service';
+import {
+  approvePiPayment,
+  completePiPayment,
+  getPiPayment,
+  type PiPaymentDTO,
+} from './piPlatform.service';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function extractCircleIdFromMetadata(metadata: Record<string, unknown>): string {
+function validateSetupFeeMetadata(metadata: Record<string, unknown>): string {
+  if (metadata.type !== 'CIRCLE_SETUP_FEE') {
+    throw new AppError(
+      400,
+      'INVALID_PAYMENT_METADATA',
+      'Pi payment metadata type must be CIRCLE_SETUP_FEE'
+    );
+  }
   const circleId = metadata.circleId;
   if (typeof circleId !== 'string' || !UUID_REGEX.test(circleId)) {
     throw new AppError(
@@ -16,6 +28,19 @@ function extractCircleIdFromMetadata(metadata: Record<string, unknown>): string 
     );
   }
   return circleId;
+}
+
+function assertSetupFeeAmountMatches(piPayment: PiPaymentDTO): Prisma.Decimal {
+  const expectedFee = new Prisma.Decimal(env.CIRCLE_SETUP_FEE_PI);
+  const actualAmount = new Prisma.Decimal(piPayment.amount.toString());
+  if (!actualAmount.equals(expectedFee)) {
+    throw new AppError(
+      400,
+      'INVALID_FEE_AMOUNT',
+      `Setup fee must be exactly ${expectedFee.toString()} Pi`
+    );
+  }
+  return actualAmount;
 }
 
 export async function approveSetupFeePayment(
@@ -33,17 +58,8 @@ export async function approveSetupFeePayment(
     throw new AppError(409, 'PAYMENT_CANCELLED', 'Payment has already been cancelled');
   }
 
-  const circleId = extractCircleIdFromMetadata(piPayment.metadata);
-  const expectedFee = new Prisma.Decimal(env.CIRCLE_SETUP_FEE_PI);
-  const actualAmount = new Prisma.Decimal(piPayment.amount.toString());
-
-  if (!actualAmount.equals(expectedFee)) {
-    throw new AppError(
-      400,
-      'INVALID_FEE_AMOUNT',
-      `Setup fee must be exactly ${expectedFee.toString()} Pi`
-    );
-  }
+  const circleId = validateSetupFeeMetadata(piPayment.metadata);
+  const actualAmount = assertSetupFeeAmountMatches(piPayment);
 
   const circle = await prisma.circle.findUnique({
     where: { id: circleId },
@@ -106,8 +122,13 @@ export async function completeSetupFeePayment(
     throw new AppError(403, 'FORBIDDEN', 'Payment does not belong to current user');
   }
 
-  // Idempotent return if already completed
-  if (existing && existing.status === 'COMPLETED' && existing.txHash) {
+  // Idempotent return if already completed AND circle has already moved past PENDING_FEE
+  if (
+    existing &&
+    existing.status === 'COMPLETED' &&
+    existing.txHash &&
+    existing.circle.status !== 'PENDING_FEE'
+  ) {
     return {
       paymentId,
       circleId: existing.circleId,
@@ -116,24 +137,49 @@ export async function completeSetupFeePayment(
     };
   }
 
+  // Always verify payment state, amount, metadata, and circle ownership BEFORE calling Pi /complete
   const piPayment = await getPiPayment(paymentId);
   if (piPayment.user_uid !== piUid) {
     throw new AppError(403, 'PAYMENT_USER_MISMATCH', 'Payment does not belong to current user');
   }
+  if (piPayment.status.cancelled || piPayment.status.user_cancelled) {
+    throw new AppError(409, 'PAYMENT_CANCELLED', 'Payment has already been cancelled');
+  }
 
-  const circleId = existing?.circleId ?? extractCircleIdFromMetadata(piPayment.metadata);
+  const circleId = existing?.circleId ?? validateSetupFeeMetadata(piPayment.metadata);
+  const actualAmount = assertSetupFeeAmountMatches(piPayment);
 
+  if (piPayment.transaction?.txid && piPayment.transaction.txid !== txid) {
+    throw new AppError(400, 'TXID_MISMATCH', 'Provided txid does not match Pi payment transaction');
+  }
+
+  const circlePrecheck = await prisma.circle.findUnique({
+    where: { id: circleId },
+    select: { id: true, creatorId: true, status: true },
+  });
+  if (!circlePrecheck) {
+    throw new AppError(404, 'CIRCLE_NOT_FOUND', 'Circle not found');
+  }
+  if (circlePrecheck.creatorId !== userId) {
+    throw new AppError(403, 'FORBIDDEN', 'Only the circle organizer can complete this setup fee');
+  }
+
+  let verifiedTxid = piPayment.transaction?.txid ?? txid;
   if (!piPayment.status.developer_completed) {
-    await completePiPayment(paymentId, txid);
+    const completed = await completePiPayment(paymentId, txid);
+    verifiedTxid = completed.transaction?.txid ?? txid;
+  } else if (!piPayment.transaction?.txid) {
+    throw new AppError(
+      502,
+      'PI_PAYMENT_MISSING_TXID',
+      'Completed Pi payment is missing a verified blockchain transaction ID'
+    );
   }
 
   const result = await prisma.$transaction(async (tx) => {
     const circle = await tx.circle.findUnique({ where: { id: circleId } });
     if (!circle) {
       throw new AppError(404, 'CIRCLE_NOT_FOUND', 'Circle not found');
-    }
-    if (circle.creatorId !== userId) {
-      throw new AppError(403, 'FORBIDDEN', 'Only the circle organizer can complete this setup fee');
     }
 
     await tx.setupFeePayment.upsert({
@@ -142,23 +188,23 @@ export async function completeSetupFeePayment(
         circleId,
         payerId: userId,
         piPaymentId: paymentId,
-        txHash: txid,
-        amount: new Prisma.Decimal(piPayment.amount.toString()),
+        txHash: verifiedTxid,
+        amount: actualAmount,
         status: 'COMPLETED',
       },
       update: {
-        txHash: txid,
+        txHash: verifiedTxid,
         status: 'COMPLETED',
       },
     });
 
     let nextStatus = circle.status;
     if (circle.status === 'PENDING_FEE') {
-      const updated = await tx.circle.update({
-        where: { id: circleId },
+      const updated = await tx.circle.updateMany({
+        where: { id: circleId, status: 'PENDING_FEE' },
         data: { status: 'RECRUITING' },
       });
-      nextStatus = updated.status;
+      nextStatus = updated.count > 0 ? 'RECRUITING' : circle.status;
     }
 
     return { circleStatus: nextStatus };
@@ -167,7 +213,7 @@ export async function completeSetupFeePayment(
   return {
     paymentId,
     circleId,
-    txHash: txid,
+    txHash: verifiedTxid,
     circleStatus: result.circleStatus,
   };
 }
@@ -191,7 +237,8 @@ export async function handleIncompletePayment(
     return { paymentId, resolution: 'CANCELLED' };
   }
 
-  if (piPayment.transaction?.txid && !piPayment.status.developer_completed) {
+  // Always reconcile DB when a blockchain txid exists (even if Pi already marked developer_completed)
+  if (piPayment.transaction?.txid) {
     await completeSetupFeePayment(userId, piUid, paymentId, piPayment.transaction.txid);
     return { paymentId, resolution: 'COMPLETED' };
   }
