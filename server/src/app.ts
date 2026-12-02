@@ -6,6 +6,8 @@ import { ZodError } from 'zod';
 import { env } from './config/env';
 import { AppError } from './lib/errors';
 import { authRouter } from './routes/auth.routes';
+import { circleRouter } from './routes/circle.routes';
+import { paymentRouter } from './routes/payment.routes';
 
 export function createApp() {
   const app = express();
@@ -29,6 +31,8 @@ export function createApp() {
   });
 
   app.use('/api', authRouter);
+  app.use('/api', paymentRouter);
+  app.use('/api', circleRouter);
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: 'Not Found', code: 'NOT_FOUND' });
