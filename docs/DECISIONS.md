@@ -98,3 +98,10 @@ All product, compliance, and technical decisions agreed upon during development 
 - **Decision:**
   - Design **desktop screens first**, then adapt responsively to mobile (Pi Browser). Generate structured UI design prompts before Stage 4 UI implementation.
   - Brand palette (distinct from Pi's purple/gold): Deep Teal (`#0F766E`), Pine Teal (`#115E59`), Signal Emerald (`#10B981`), Midnight Slate desktop sidebar (`#0F172A`), Cool Alabaster canvas (`#F8FAFC`), Pure White cards (`#FFFFFF`), Mist Slate borders (`#E2E8F0`), and semantic ledger status colors (Emerald `#059669`, Sky Blue `#0284C7`, Amber `#D97706`, Crimson `#DC2626`).
+
+### ADR-012: Configurable Setup Fee & Early-Slot Protection Rules
+- **Date:** 2026-12-02
+- **Status:** Accepted
+- **Decision:**
+  - Circle setup fee defaults to **1 Pi**, configured via `CIRCLE_SETUP_FEE_PI` environment variable so it can be updated easily as Pi's market value changes.
+  - **Early-slot protection:** `FLAGGED` members (unsettled default) are always restricted to the second half of the payout order (`payoutPosition > Math.floor(maxMembers / 2)`). `NEW` members may take any open slot in open friend/family circles (`minReliabilityScore === 0`) so Day-1 circles launch cleanly, and are restricted to the second half when joining a trust-gated circle (`minReliabilityScore > 0`) via a vouch.

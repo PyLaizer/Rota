@@ -21,10 +21,12 @@
 - [x] Implement Pi Authentication end-to-end (`Pi.authenticate` → `POST /api/auth/pi` → `/v2/me` verification → HS256 JWT → `GET /api/me`)
 - [x] Subagent code review (`SKILL.md` checklist), fix all 5 critical + hardening findings, and merge into `main`
 
-## Stage 2 — Circle Lifecycle & Charter *(Pending Scope Review)*
-- [ ] Create circle + setup fee via Pi Payments (U2A `/approve` & `/complete`)
-- [ ] PiNet invite links & member join flow
-- [ ] Immutable circle charter signing & vouching
+## Stage 2 — Circle Lifecycle & Charter *(In Progress)*
+- [ ] Create circle + setup fee via Pi Payments (U2A `/approve`, `/complete`, `/incomplete`)
+- [ ] PiNet invite links, member join flow & early-slot protection
+- [ ] Immutable circle charter signing, vouching & circle activation (auto-generate rounds + contributions)
+- [ ] Client service layer for circles & Pi U2A payments
+- [ ] Subagent code review (`SKILL.md` checklist) & merge to `main`
 
 ## Stage 3 — On-Chain Verification & Rounds Engine *(Pending Scope Review)*
 - [ ] Horizon API payment verifier (`from`, `to`, `amount`, time window, replay protection via `tx_hash`)
